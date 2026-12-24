@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>chat</title>
+    <link rel="icon" type="image/svg+xml" href="icon.svg" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module">
+      const messages = document.getElementById("messages");
+      const form = document.getElementById("form");
+      const input = document.getElementById("input");
+
+      const eventSource = new EventSource("/events");
+      eventSource.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        const currentUser =
+          document.getElementById("name").value.trim() || "anon";
+        const li = document.createElement("li");
+        li.style.paddingBlock = "0.5ch";
+        li.style.color = data.user === currentUser ? "var(--fg)" : "gray";
+        li.textContent = `${data.user}: ${data.text}`;
+        messages.appendChild(li);
+      };
+
+      form.addEventListener("submit", async (e) => {
+        e.preventDefault();
+        if (!input.value.trim()) return;
+        const user = document.getElementById("name").value.trim() || "anon";
+        await fetch("/message", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ user: user, text: input.value }),
+        });
+        input.value = "";
+      });
+    </script>
+  </head>
+  <body>
+    <div class="body">
+      <div>
+        <div class="messages">
+          <ul
+            id="messages"
+            style="list-style-type: none; padding-inline: 0"
+          ></ul>
+        </div>
+        <form id="form">
+          &gt;&gt;
+          <input
+            id="name"
+            maxlength="16"
+            autocomplete="off"
+            placeholder="username"
+            autocorrect="off"
+            size="8"
+            required
+          />
+          :
+          <input
+            id="input"
+            maxlength="256"
+            autocomplete="off"
+            placeholder="message"
+            required
+          />
+          <button type="submit">send</button>
+        </form>
+      </div>
+    </div>
+  </body>
+</html>

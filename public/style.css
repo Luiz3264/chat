@@ -1,0 +1,57 @@
+:root {
+  --bg: #000000;
+  --fg: #ffffff;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #ffffff;
+    --fg: #000000;
+  }
+}
+* {
+  font-family: monospace;
+}
+html,
+body {
+  user-select: none;
+  text-align: center;
+  background-color: var(--bg);
+  color: var(--fg);
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+input {
+  background-color: var(--bg);
+  color: var(--fg);
+  border: none;
+}
+button {
+  background-color: var(--bg);
+  color: var(--fg);
+  border: none;
+  cursor: pointer;
+}
+.body {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  height: 100vh;
+}
+.messages {
+  display: flex;
+  flex-direction: column-reverse;
+  text-align: left;
+  width: 320px;
+  height: 320px;
+  overflow-y: auto;
+  margin-bottom: 1ch;
+  user-select: text;
+  overflow-wrap: break-word;
+}
+.messages::selection {
+  background-color: gray;
+}
+input:focus {
+  outline: none;
+}
