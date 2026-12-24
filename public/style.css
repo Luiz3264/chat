@@ -24,6 +24,40 @@ body {
   height: 100%;
   overflow: hidden;
 }
+
+.image-preview {
+  display: block;
+  margin-top: 0.5ch;
+  padding: 0;
+  line-height: 0;
+  cursor: zoom-in;
+}
+.message-image {
+  max-width: 128px;
+  max-height: 128px;
+  object-fit: contain;
+  filter: grayscale(100%);
+}
+#image-viewer {
+  max-width: calc(100vw - 32px);
+  max-height: calc(100vh - 32px);
+  padding: 0.5rem;
+  background-color: var(--bg);
+  color: var(--fg);
+}
+#image-viewer::backdrop {
+  background-color: rgb(0 0 0 / 80%);
+}
+#close-image-viewer {
+  display: block;
+  margin: 0 0 0.5rem auto;
+}
+#viewer-image {
+  display: block;
+  max-width: min(80vw, 80vh);
+  max-height: 80vh;
+  object-fit: contain;
+}
 input {
   background-color: var(--bg);
   color: var(--fg);
@@ -67,19 +101,29 @@ button {
 }
 form {
   display: grid;
-  grid-template-columns: auto minmax(0, 8ch) auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 8ch) auto minmax(0, 1fr) auto auto;
   align-items: center;
   column-gap: 0.25ch;
   width: 100%;
   flex-shrink: 0;
 }
+form.image-selected {
+  grid-template-columns: auto minmax(0, 8ch) auto auto;
+}
 form input {
   min-width: 0;
   width: 100%;
+}
+#status {
+  min-height: 1.2em;
 }
 .messages::selection {
   background-color: gray;
 }
 input:focus {
   outline: none;
+}
+a {
+  color: var(--fg);
+  text-decoration: none;
 }

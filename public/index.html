@@ -10,8 +10,29 @@
       const messages = document.getElementById("messages");
       const form = document.getElementById("form");
       const input = document.getElementById("input");
+      const messageSeparator = document.getElementById("message-separator");
+      const imageInput = document.getElementById("image-input");
+      const imageButton = document.getElementById("image-button");
+      const status = document.getElementById("status");
+      const nameInput = document.getElementById("name");
+      const imageViewer = document.getElementById("image-viewer");
+      const viewerImage = document.getElementById("viewer-image");
+      let selectedImage;
+      let assignedName = "";
+      let nameUpdate = Promise.resolve(true);
+
+      document
+        .getElementById("close-image-viewer")
+        .addEventListener("click", () => imageViewer.close());
+      imageViewer.addEventListener("click", (event) => {
+        if (event.target === imageViewer) imageViewer.close();
+      });
 
       const eventSource = new EventSource("/events");
+      eventSource.addEventListener("identity", (event) => {
+        assignedName = JSON.parse(event.data).user;
+        nameInput.value = assignedName;
+      });
       eventSource.onmessage = (event) => {
         const data = JSON.parse(event.data);
         const currentUser =
@@ -19,20 +40,169 @@
         const li = document.createElement("li");
         li.style.paddingBlock = "0.5ch";
         li.style.color = data.user === currentUser ? "var(--fg)" : "gray";
-        li.textContent = `${data.user}: ${data.text}`;
+        li.append(`${data.user}: ${data.text}`);
+        if (data.image) {
+          const preview = document.createElement("button");
+          preview.type = "button";
+          preview.className = "image-preview";
+          preview.setAttribute("aria-label", `View image sent by ${data.user}`);
+          const image = document.createElement("img");
+          image.className = "message-image";
+          image.src = data.image;
+          image.alt = `Image sent by ${data.user}`;
+          image.loading = "lazy";
+          preview.append(image);
+          preview.addEventListener("click", () => {
+            viewerImage.src = image.src;
+            viewerImage.alt = image.alt;
+            imageViewer.showModal();
+          });
+          li.append(preview);
+        }
         messages.appendChild(li);
       };
 
+      function queueNameUpdate(requestedName) {
+        const update = nameUpdate.then(async () => {
+          const user = requestedName.trim();
+          if (!user) {
+            status.textContent = "";
+            nameInput.value = assignedName;
+            return false;
+          }
+          if (user === assignedName) return true;
+
+          const response = await fetch("/name", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ user }),
+          });
+          if (response.status === 409) {
+            status.textContent = "that username is already in use";
+            nameInput.value = assignedName;
+            return false;
+          }
+          if (!response.ok) {
+            throw new Error("username could not be changed");
+          }
+          assignedName = user;
+          nameInput.value = user;
+          return true;
+        });
+        nameUpdate = update.catch((error) => {
+          status.textContent = "username could not be changed";
+          nameInput.value = assignedName;
+          return false;
+        });
+        return nameUpdate;
+      }
+
+      nameInput.addEventListener("change", () => {
+        queueNameUpdate(nameInput.value);
+      });
+      nameInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          nameInput.blur();
+        }
+      });
+
+      function updateComposer() {
+        input.disabled = Boolean(selectedImage);
+        input.hidden = Boolean(selectedImage);
+        messageSeparator.hidden = Boolean(selectedImage);
+        form.classList.toggle("image-selected", Boolean(selectedImage));
+        imageButton.disabled = Boolean(input.value.trim()) && !selectedImage;
+        imageButton.textContent = selectedImage ? "remove image" : "image";
+      }
+
+      input.addEventListener("input", updateComposer);
+      imageButton.addEventListener("click", () => {
+        if (selectedImage) {
+          selectedImage = undefined;
+          imageInput.value = "";
+          status.textContent = "";
+          updateComposer();
+        } else {
+          imageInput.click();
+        }
+      });
+      imageInput.addEventListener("change", () => {
+        selectedImage = imageInput.files[0];
+        if (selectedImage && selectedImage.size > 10 * 1024 * 1024) {
+          selectedImage = undefined;
+          imageInput.value = "";
+          status.textContent = "choose an image smaller than 10 MB";
+        } else {
+          if (selectedImage) input.value = "";
+          status.textContent = "";
+        }
+        updateComposer();
+      });
+
+      async function makeSmallImage(file) {
+        const bitmap = await createImageBitmap(file);
+        const scale = Math.min(1, 256 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+        canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+        canvas
+          .getContext("2d")
+          .drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+        bitmap.close();
+
+        const blob = await new Promise((resolve) =>
+          canvas.toBlob(resolve, "image/jpeg", 0.7),
+        );
+        if (!blob || blob.size > 10 * 1024 * 1024) {
+          throw new Error("image is too large to send");
+        }
+        return await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(reader.error);
+          reader.readAsDataURL(blob);
+        });
+      }
+
       form.addEventListener("submit", async (e) => {
         e.preventDefault();
-        if (!input.value.trim()) return;
-        const user = document.getElementById("name").value.trim() || "anon";
-        await fetch("/message", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ user: user, text: input.value }),
-        });
-        input.value = "";
+        if (nameInput.value.trim() !== assignedName) {
+          if (!(await queueNameUpdate(nameInput.value))) return;
+        } else if (!(await nameUpdate)) {
+          return;
+        }
+        if (input.value.trim() && selectedImage) {
+          return;
+        }
+        if (!input.value.trim() && !selectedImage) return;
+        status.textContent = "";
+        try {
+          const image = selectedImage
+            ? await makeSmallImage(selectedImage)
+            : undefined;
+          const response = await fetch("/message", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              text: selectedImage ? "" : input.value,
+              image,
+            }),
+          });
+          if (!response.ok) {
+            throw new Error("message could not be sent");
+          }
+          input.value = "";
+          selectedImage = undefined;
+          imageInput.value = "";
+          updateComposer();
+        } catch (error) {
+          status.textContent =
+            error instanceof Error &&
+            error.message === "image is too large to send"
+              ? error.message
+              : "message could not be sent";
+        }
       });
     </script>
   </head>
@@ -51,22 +221,30 @@
             id="name"
             maxlength="16"
             autocomplete="off"
-            placeholder="user"
+            placeholder="..."
+            title="Press Enter or leave this field to save your username."
             autocorrect="off"
-            size="8"
+            size="16"
             required
           />
-          :
+          <span id="message-separator">:</span>
           <input
             id="input"
             maxlength="256"
             autocomplete="off"
             placeholder="message"
-            required
           />
+          <button id="image-button" type="button">image</button>
           <button type="submit">send</button>
+          <input id="image-input" type="file" accept="image/*" hidden />
         </form>
+        <div id="status" role="status" aria-live="polite"></div>
+        <a href="https://github.com/Luiz3264/chat">code?</a>
       </div>
     </div>
+    <dialog id="image-viewer">
+      <button id="close-image-viewer" type="button">close</button>
+      <img id="viewer-image" alt="" />
+    </dialog>
   </body>
 </html>
