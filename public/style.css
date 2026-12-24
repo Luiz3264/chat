@@ -10,6 +10,7 @@
 }
 * {
   font-family: monospace;
+  box-sizing: border-box;
 }
 html,
 body {
@@ -19,7 +20,9 @@ body {
   color: var(--fg);
   margin: 0;
   padding: 0;
-  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
 }
 input {
   background-color: var(--bg);
@@ -35,19 +38,44 @@ button {
 .body {
   display: flex;
   justify-content: center;
-  align-items: center;
+  width: 100%;
   height: 100vh;
+  height: 100dvh;
+  padding: 16px;
+}
+.body > div {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: 100%;
+  min-height: 0;
 }
 .messages {
   display: flex;
   flex-direction: column-reverse;
   text-align: left;
-  width: 320px;
-  height: 320px;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  margin-bottom: 1ch;
+  margin-bottom: 0.5ch;
   user-select: text;
   overflow-wrap: break-word;
+}
+.messages ul {
+  margin: 0;
+}
+form {
+  display: grid;
+  grid-template-columns: auto minmax(0, 8ch) auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.25ch;
+  width: 100%;
+  flex-shrink: 0;
+}
+form input {
+  min-width: 0;
+  width: 100%;
 }
 .messages::selection {
   background-color: gray;

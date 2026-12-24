@@ -2,6 +2,8 @@
 
 a minimalistic chat
 
+give it a try at: https://chat-zp50.onrender.com/
+
 ## prerequisites
 
 - **node.js** and **npm** installed on your machine.
