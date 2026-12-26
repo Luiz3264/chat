@@ -1,6 +1,6 @@
 {
   "name": "chat",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "main": "server.ts",
   "scripts": {
     "dev": "npx tsx --watch server.ts",

@@ -33,8 +33,7 @@
         assignedName = JSON.parse(event.data).user;
         nameInput.value = assignedName;
       });
-      eventSource.onmessage = (event) => {
-        const data = JSON.parse(event.data);
+      function renderMessage(data) {
         const currentUser =
           document.getElementById("name").value.trim() || "anon";
         const li = document.createElement("li");
@@ -60,6 +59,13 @@
           li.append(preview);
         }
         messages.appendChild(li);
+      }
+      eventSource.addEventListener("history", (event) => {
+        messages.replaceChildren();
+        JSON.parse(event.data).forEach(renderMessage);
+      });
+      eventSource.onmessage = (event) => {
+        renderMessage(JSON.parse(event.data));
       };
 
       function queueNameUpdate(requestedName) {

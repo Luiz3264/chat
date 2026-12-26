@@ -91,10 +91,13 @@ button {
   width: 100%;
   flex: 1;
   min-height: 0;
-  overflow-y: auto;
+  overflow-y: scroll;
   margin-bottom: 0.5ch;
   user-select: text;
   overflow-wrap: break-word;
+}
+.messages::-webkit-scrollbar {
+  display: none;
 }
 .messages ul {
   margin: 0;
