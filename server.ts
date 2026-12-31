@@ -1,244 +1,118 @@
 import express, { Request, Response } from "express";
-import path from "path";
-import * as os from "node:os";
 import { randomInt, randomUUID } from "node:crypto";
-import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { networkInterfaces } from "node:os";
+import path from "node:path";
 
-interface Client {
-  id: number;
-  sessionId: string;
-  res: Response;
-}
-interface ChatMessage {
-  text: string;
-  image?: string;
-}
-interface StoredMessage extends ChatMessage {
-  user: string;
-}
-interface NameChange {
-  user: string;
-}
+type Message = { text: string; image?: string; user: string };
 
 const app = express();
+const history: Message[] = [];
+const users = new Map<string, string>();
+const clients: Response[] = [];
+
 app.use(express.json({ limit: "15mb" }));
 app.use(express.static(path.join(__dirname, "public")));
-const messageHistoryLimit = 32;
-const messageHistoryFile = path.join(__dirname, "data", "messages.json");
-const messageHistory: StoredMessage[] = [];
-let messageWriteQueue: Promise<void> = Promise.resolve();
-let clients: Client[] = [];
-const sessionUsers = new Map<string, string>();
-let nextClientId = 0;
 
-function isStoredMessage(value: unknown): value is StoredMessage {
-  return (
-    typeof value === "object" &&
-    value !== null &&
-    "user" in value &&
-    typeof value.user === "string" &&
-    "text" in value &&
-    typeof value.text === "string" &&
-    (!("image" in value) || typeof value.image === "string")
-  );
-}
-
-async function loadMessageHistory() {
-  await mkdir(path.dirname(messageHistoryFile), { recursive: true });
-  try {
-    const stored: unknown = JSON.parse(
-      await readFile(messageHistoryFile, "utf8"),
-    );
-    if (!Array.isArray(stored) || !stored.every(isStoredMessage)) {
-      throw new Error("message history file has an invalid format");
-    }
-    messageHistory.push(...stored.slice(-messageHistoryLimit));
-    if (stored.length > messageHistoryLimit) {
-      await writeFile(
-        messageHistoryFile,
-        JSON.stringify(messageHistory),
-        "utf8",
-      );
-    }
-  } catch (error) {
-    if (error instanceof Error && "code" in error && error.code === "ENOENT") {
-      return;
-    }
-    throw error;
-  }
-}
-
-function persistMessage(message: StoredMessage): Promise<void> {
-  const write = messageWriteQueue.then(async () => {
-    const nextHistory = [...messageHistory, message].slice(
-      -messageHistoryLimit,
-    );
-    const temporaryFile = `${messageHistoryFile}.${randomUUID()}.tmp`;
-    await writeFile(temporaryFile, JSON.stringify(nextHistory), "utf8");
-    await rename(temporaryFile, messageHistoryFile);
-    messageHistory.splice(0, messageHistory.length, ...nextHistory);
-  });
-  messageWriteQueue = write.catch(() => {});
-  return write;
-}
-
-function generateUniqueName() {
-  const alphabet =
+function name() {
+  const letters =
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
-  let user: string;
+  let value: string;
   do {
-    user = Array.from({ length: 8 }, () =>
-      alphabet.charAt(randomInt(alphabet.length)),
+    value = Array.from(
+      { length: 8 },
+      () => letters[randomInt(letters.length)],
     ).join("");
   } while (
-    [...sessionUsers.values()].some(
-      (sessionUser) => sessionUser.toLowerCase() === user.toLowerCase(),
-    )
+    [...users.values()].some((n) => n.toLowerCase() === value.toLowerCase())
   );
-  return user;
+  return value;
 }
 
-function getSessionId(req: Request) {
-  const cookie = req.headers.cookie
+function session(req: Request) {
+  return req.headers.cookie
     ?.split(";")
     .map((part) => part.trim())
-    .find((part) => part.startsWith("chat-client="));
-  return cookie?.slice("chat-client=".length);
+    .find((part) => part.startsWith("chat-client="))
+    ?.slice(12);
 }
 
-app.get("/events", (req: Request, res: Response) => {
+app.get("/events", (req, res) => {
   res.setHeader("Content-Type", "text/event-stream");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
-  const previousSessionId = getSessionId(req);
-  const sessionId =
-    previousSessionId && sessionUsers.has(previousSessionId)
-      ? previousSessionId
-      : randomUUID();
-  let user = sessionUsers.get(sessionId);
-  if (!user) {
-    user = generateUniqueName();
-    sessionUsers.set(sessionId, user);
-  }
+
+  const old = session(req);
+  const id = old && users.has(old) ? old : randomUUID();
+  const user = users.get(id) ?? name();
+  users.set(id, user);
+
   res.setHeader(
     "Set-Cookie",
-    `chat-client=${sessionId}; Path=/; HttpOnly; SameSite=Strict`,
+    `chat-client=${id}; Path=/; HttpOnly; SameSite=Strict`,
   );
-  const clientId = ++nextClientId;
-  clients.push({ id: clientId, sessionId, res });
+  clients.push(res);
   res.write(`event: identity\ndata: ${JSON.stringify({ user })}\n\n`);
-  res.write(`event: history\ndata: ${JSON.stringify(messageHistory)}\n\n`);
+  res.write(`event: history\ndata: ${JSON.stringify(history)}\n\n`);
   res.on("close", () => {
-    clients = clients.filter((c) => c.id !== clientId);
+    const i = clients.indexOf(res);
+    if (i >= 0) clients.splice(i, 1);
   });
 });
 
-app.post("/name", (req: Request<{}, {}, NameChange>, res: Response) => {
-  const sessionId = getSessionId(req);
-  const client = clients.find((current) => current.sessionId === sessionId);
-  if (!client) {
-    res.sendStatus(401);
-    return;
-  }
+app.post("/name", (req: Request, res: Response) => {
+  const id = session(req);
+  if (!id || !users.has(id)) return res.sendStatus(401);
   if (!req.body || typeof req.body.user !== "string") {
-    res.sendStatus(400);
-    return;
+    return res.sendStatus(400);
   }
 
   const user = req.body.user.trim();
-  if (!user || user.length > 16) {
-    res.sendStatus(400);
-    return;
-  }
-  if (
-    [...sessionUsers].some(
-      ([id, sessionUser]) =>
-        id !== client.sessionId &&
-        sessionUser.toLowerCase() === user.toLowerCase(),
-    )
-  ) {
-    res.sendStatus(409);
-    return;
-  }
+  if (!user || user.length > 16) return res.sendStatus(400);
 
-  sessionUsers.set(client.sessionId, user);
+  users.set(id, user);
   res.sendStatus(204);
 });
 
-app.post(
-  "/message",
-  async (req: Request<{}, {}, ChatMessage>, res: Response) => {
-    const sessionId = getSessionId(req);
-    const client = clients.find((current) => current.sessionId === sessionId);
-    const user = client && sessionUsers.get(client.sessionId);
-    if (!client || !user) {
-      res.sendStatus(401);
-      return;
-    }
-    if (!req.body || typeof req.body !== "object") {
-      res.sendStatus(400);
-      return;
-    }
-    const { text, image } = req.body;
-    const hasText = typeof text === "string" && Boolean(text.trim());
-    const hasImage = image !== undefined;
-    if (
-      typeof text !== "string" ||
-      (image !== undefined &&
-        (typeof image !== "string" ||
-          !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image) ||
-          Buffer.from(image.slice("data:image/jpeg;base64,".length), "base64")
-            .byteLength >
-            10 * 1024 * 1024)) ||
-      hasText === hasImage
-    ) {
-      res.sendStatus(400);
-      return;
-    }
+app.post("/message", async (req: Request, res: Response) => {
+  const id = session(req);
+  const user = id ? users.get(id) : undefined;
+  if (!id || !user) return res.sendStatus(401);
+  if (!req.body || typeof req.body !== "object") return res.sendStatus(400);
 
-    const message: StoredMessage = { user, text };
-    if (image !== undefined) message.image = image;
-    try {
-      await persistMessage(message);
-    } catch (error) {
-      console.error("could not persist chat message", error);
-      res.sendStatus(500);
-      return;
-    }
+  const { text, image } = req.body as { text: string; image?: string };
+  const textValid = typeof text === "string" && Boolean(text.trim());
+  const imageValid = typeof image === "string";
+  if (
+    typeof text !== "string" ||
+    textValid === imageValid ||
+    (image !== undefined &&
+      (!/^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(image) ||
+        Buffer.from(image.slice(23), "base64").byteLength > 10 * 1024 * 1024))
+  ) {
+    return res.sendStatus(400);
+  }
 
-    const payload = JSON.stringify(message);
-    clients.forEach((client) => {
-      client.res.write(`data: ${payload}\n\n`);
-    });
-    res.sendStatus(200);
-  },
-);
+  const message: Message = { user, text };
+  if (image !== undefined) message.image = image;
 
-function getip() {
-  const interfaces = os.networkInterfaces();
-  for (const name of Object.keys(interfaces)) {
-    const addresses = interfaces[name];
-    if (!addresses) continue;
-    for (const iface of addresses) {
-      if (iface.family === "IPv4" && !iface.internal) {
-        return iface.address;
-      }
+  history.push(message);
+  if (history.length > 32) history.shift();
+
+  const payload = JSON.stringify(message);
+  clients.forEach((client) => client.write(`data: ${payload}\n\n`));
+  res.sendStatus(200);
+});
+
+app.listen(3000, () => {
+  let ip = "unknown";
+  for (const addresses of Object.values(networkInterfaces())) {
+    const address = addresses?.find(
+      (item) => item.family === "IPv4" && !item.internal,
+    );
+    if (address) {
+      ip = address.address;
+      break;
     }
   }
-  return "unknown";
-}
-
-async function startServer() {
-  await loadMessageHistory();
-  app.listen(3000, () => {
-    const ip = getip();
-    console.log("server running!!!");
-    console.log("http://localhost:3000");
-    console.log(`http://${ip}:3000`);
-  });
-}
-
-void startServer().catch((error: unknown) => {
-  console.error("could not start chat server", error);
-  process.exitCode = 1;
+  console.log(`http://localhost:3000\nhttp://${ip}:3000`);
 });

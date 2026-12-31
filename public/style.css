@@ -1,28 +1,100 @@
 :root {
-  --bg: #000000;
-  --fg: #ffffff;
+  --bg: black;
+  --fg: white;
 }
+
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #ffffff;
-    --fg: #000000;
+    --bg: white;
+    --fg: black;
   }
 }
+
 * {
-  font-family: monospace;
   box-sizing: border-box;
+  font-family: monospace;
 }
+
 html,
 body {
-  user-select: none;
+  margin: 0;
+  overflow: hidden;
   text-align: center;
-  background-color: var(--bg);
+  user-select: none;
+  background: var(--bg);
   color: var(--fg);
+}
+
+.body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100vh;
+  height: 100dvh;
+  padding: 16px;
+}
+
+.body > div {
+  display: flex;
+  flex-direction: column;
+  width: 320px;
+  max-width: 100%;
+  min-height: 0;
+}
+
+.messages {
+  display: flex;
+  flex: none;
+  flex-direction: column-reverse;
+  width: 320px;
+  max-width: 100%;
+  height: 320px;
+  min-height: 0;
+  margin-bottom: 0.5ch;
+  overflow-y: auto;
+  overflow-wrap: break-word;
+  text-align: left;
+  user-select: text;
+}
+
+.messages::-webkit-scrollbar {
+  display: none;
+}
+
+.messages ul {
   margin: 0;
   padding: 0;
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
+  list-style: none;
+}
+
+form {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25ch;
+}
+
+input {
+  min-width: 0;
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+}
+
+#name {
+  flex: 0 0 8ch;
+}
+
+#input {
+  flex: 1;
+  width: 0;
+}
+
+button {
+  border: 0;
+  background: var(--bg);
+  color: var(--fg);
+  cursor: pointer;
 }
 
 .image-preview {
@@ -32,100 +104,37 @@ body {
   line-height: 0;
   cursor: zoom-in;
 }
+
 .message-image {
   max-width: 128px;
   max-height: 128px;
   object-fit: contain;
   filter: grayscale(100%);
 }
+
 #image-viewer {
   max-width: calc(100vw - 32px);
   max-height: calc(100vh - 32px);
   padding: 0.5rem;
-  background-color: var(--bg);
+  background: var(--bg);
   color: var(--fg);
 }
+
 #image-viewer::backdrop {
-  background-color: rgb(0 0 0 / 80%);
+  background: rgb(0 0 0 / 80%);
 }
-#close-image-viewer {
-  display: block;
-  margin: 0 0 0.5rem auto;
-}
+
 #viewer-image {
   display: block;
   max-width: min(80vw, 80vh);
   max-height: 80vh;
   object-fit: contain;
 }
-input {
-  background-color: var(--bg);
-  color: var(--fg);
-  border: none;
-}
-button {
-  background-color: var(--bg);
-  color: var(--fg);
-  border: none;
-  cursor: pointer;
-}
-.body {
-  display: flex;
-  justify-content: center;
-  width: 100%;
-  height: 100vh;
-  height: 100dvh;
-  padding: 16px;
-}
-.body > div {
-  display: flex;
-  flex-direction: column;
-  width: 320px;
-  max-width: 100%;
-  min-height: 0;
-}
-.messages {
-  display: flex;
-  flex-direction: column-reverse;
-  text-align: left;
-  width: 100%;
-  flex: 1;
-  min-height: 0;
-  overflow-y: scroll;
-  margin-bottom: 0.5ch;
-  user-select: text;
-  overflow-wrap: break-word;
-}
-.messages::-webkit-scrollbar {
-  display: none;
-}
-.messages ul {
-  margin: 0;
-}
-form {
-  display: grid;
-  grid-template-columns: auto minmax(0, 8ch) auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  column-gap: 0.25ch;
-  width: 100%;
-  flex-shrink: 0;
-}
-form.image-selected {
-  grid-template-columns: auto minmax(0, 8ch) auto auto;
-}
-form input {
-  min-width: 0;
-  width: 100%;
-}
+
 #status {
   min-height: 1.2em;
 }
-.messages::selection {
-  background-color: gray;
-}
-input:focus {
-  outline: none;
-}
+
 a {
   color: var(--fg);
   text-decoration: none;
